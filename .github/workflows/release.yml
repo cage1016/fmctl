@@ -39,6 +39,28 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
 
+      - name: Inject version from tag
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          path = "Sources/FMCore/Models.swift"
+          version = os.environ["VERSION"]
+          with open(path, "r", encoding="utf-8") as f:
+              content = f.read()
+          updated, count = re.subn(
+              r'public let fmctlVersion = "[^"]+"',
+              f'public let fmctlVersion = "{version}"',
+              content,
+              count=1,
+          )
+          assert count == 1, "Could not locate fmctlVersion in Models.swift"
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(updated)
+          print(f"Injected fmctlVersion = {version}")
+          PY
+
       - name: Run unit tests
         run: swift test
 
