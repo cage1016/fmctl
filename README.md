@@ -14,6 +14,20 @@ A standalone, zero-dependency macOS CLI (written in Swift) that extracts active 
 
 ## Installation
 
+### One-line install (prebuilt universal macOS binary)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/cage1016/fmctl/main/scripts/install.sh | sh
+```
+
+Installs the universal (`arm64` + `x86_64`) binary to `~/.local/bin/fmctl` and verifies its SHA-256 checksum.
+
+Optional environment overrides:
+- `FMCTL_VERSION=v0.1.0` — install a specific release tag (default: `latest`)
+- `FMCTL_INSTALL_DIR=/usr/local/bin` — change installation directory (default: `~/.local/bin`)
+
+### Build from source
+
 ```bash
 make install
 ```
@@ -23,6 +37,17 @@ This builds the release binary and installs it to `~/.local/bin/fmctl`.
 ```bash
 "$HOME/.local/bin/fmctl" --version
 ```
+
+### Releasing (Maintainers)
+
+Tagging and pushing a version tag triggers `.github/workflows/release.yml`, which runs tests, builds a universal macOS binary, generates `checksums.txt`, and publishes a GitHub Release:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+> **Optional Homebrew Tap**: If you create `cage1016/homebrew-tap` and add a Personal Access Token as repository secret `HOMEBREW_TAP_TOKEN`, the release workflow will automatically update `Formula/fmctl.rb` so users can install via `brew install cage1016/tap/fmctl`.
 
 ## Commands (P0)
 
