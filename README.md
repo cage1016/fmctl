@@ -17,7 +17,7 @@ A standalone, zero-dependency macOS CLI (written in Swift) that extracts active 
 ### One-line install (prebuilt universal macOS binary)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/cage1016/fmctl/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/cage1016/fmctl/master/scripts/install.sh | sh
 ```
 
 Installs the universal (`arm64` + `x86_64`) binary to `~/.local/bin/fmctl` and verifies its SHA-256 checksum.
