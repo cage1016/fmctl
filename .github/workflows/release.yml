@@ -203,10 +203,14 @@ jobs:
           fi
 
       - name: Update Homebrew Tap (optional)
-        if: ${{ secrets.HOMEBREW_TAP_TOKEN != '' && steps.meta.outputs.prerelease != 'true' }}
+        if: ${{ steps.meta.outputs.prerelease != 'true' }}
         env:
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |
+          if [ -z "${TAP_TOKEN}" ]; then
+            echo "HOMEBREW_TAP_TOKEN not set; skipping Homebrew Tap update."
+            exit 0
+          fi
           TAG="${{ steps.meta.outputs.tag }}"
           VERSION="${{ steps.meta.outputs.version }}"
           URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/${ARCHIVE}"
