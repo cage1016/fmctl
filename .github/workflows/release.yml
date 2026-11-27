@@ -31,8 +31,13 @@ jobs:
         run: |
           TAG="${{ inputs.tag || github.ref_name }}"
           VERSION="${TAG#v}"
+          PRERELEASE="false"
+          case "${TAG}" in
+            *-*) PRERELEASE="true" ;;
+          esac
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
 
       - name: Run unit tests
         run: swift test
@@ -64,12 +69,14 @@ jobs:
       - name: Generate release notes
         env:
           TAG: ${{ steps.meta.outputs.tag }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
           REPO: ${{ github.repository }}
         run: |
           python3 - <<'PY'
           import os, re, subprocess
 
           tag = os.environ["TAG"]
+          prerelease = os.environ.get("PRERELEASE") == "true"
           repo = os.environ["REPO"]
           archive = os.environ["ARCHIVE"]
           sha256 = os.environ["SHA256"]
@@ -123,13 +130,19 @@ jobs:
               else:
                   grouped["other"].append(f"- {subject.strip()} (`{sha}`)")
 
+          install_cmd = (
+              f"curl -fsSL https://raw.githubusercontent.com/{repo}/master/scripts/install.sh | FMCTL_VERSION={tag} sh"
+              if prerelease
+              else f"curl -fsSL https://raw.githubusercontent.com/{repo}/master/scripts/install.sh | sh"
+          )
+
           lines = [
               f"## fmctl {tag}",
               "",
               "### Install",
               "",
               "```sh",
-              f"curl -fsSL https://raw.githubusercontent.com/{repo}/master/scripts/install.sh | sh",
+              install_cmd,
               "```",
               "",
               "### What's Changed",
@@ -172,19 +185,25 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ steps.meta.outputs.tag }}"
+          PRERELEASE="${{ steps.meta.outputs.prerelease }}"
+          PRERELEASE_FLAG=""
+          if [ "${PRERELEASE}" = "true" ]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" "dist/${ARCHIVE}" dist/checksums.txt --clobber
-            gh release edit "${TAG}" --notes-file dist/release-notes.md
+            gh release edit "${TAG}" --notes-file dist/release-notes.md ${PRERELEASE_FLAG}
           else
             gh release create "${TAG}" \
               "dist/${ARCHIVE}" \
               dist/checksums.txt \
               --title "fmctl ${TAG}" \
-              --notes-file dist/release-notes.md
+              --notes-file dist/release-notes.md \
+              ${PRERELEASE_FLAG}
           fi
 
       - name: Update Homebrew Tap (optional)
-        if: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+        if: ${{ secrets.HOMEBREW_TAP_TOKEN != '' && steps.meta.outputs.prerelease != 'true' }}
         env:
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |
