@@ -1,0 +1,115 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build Universal macOS Binary & Publish Release
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Resolve version tag
+        id: meta
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Build universal macOS binary (arm64 + x86_64)
+        run: |
+          swift build -c release --arch arm64 --arch x86_64
+          BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/fmctl"
+          echo "BIN_PATH=${BIN_PATH}" >> "$GITHUB_ENV"
+          file "${BIN_PATH}"
+          lipo -info "${BIN_PATH}"
+          "${BIN_PATH}" --version
+
+      - name: Package tarball and checksums
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          ARCHIVE="fmctl-${TAG}-macos-universal.tar.gz"
+          mkdir -p dist/stage
+          cp "${BIN_PATH}" dist/stage/fmctl
+          cp README.md LICENSE dist/stage/
+          chmod 755 dist/stage/fmctl
+          tar -C dist/stage -czf "dist/${ARCHIVE}" fmctl README.md LICENSE
+          (cd dist && shasum -a 256 "${ARCHIVE}" > checksums.txt)
+          cat dist/checksums.txt
+          echo "ARCHIVE=${ARCHIVE}" >> "$GITHUB_ENV"
+          SHA256="$(awk '{print $1}' dist/checksums.txt)"
+          echo "SHA256=${SHA256}" >> "$GITHUB_ENV"
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "dist/${ARCHIVE}" dist/checksums.txt --clobber
+          else
+            gh release create "${TAG}" \
+              "dist/${ARCHIVE}" \
+              dist/checksums.txt \
+              --title "fmctl ${TAG}" \
+              --generate-notes
+          fi
+
+      - name: Update Homebrew Tap (optional)
+        if: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          VERSION="${{ steps.meta.outputs.version }}"
+          URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/${ARCHIVE}"
+          git clone "https://x-access-token:${TAP_TOKEN}@github.com/${{ github.repository_owner }}/homebrew-tap.git" tap-repo
+          mkdir -p tap-repo/Formula
+          cat > tap-repo/Formula/fmctl.rb <<EOF
+          class Fmctl < Formula
+            desc "Universal File Manager CLI for macOS (Finder, QSpace, QSpace Pro)"
+            homepage "https://github.com/${{ github.repository }}"
+            url "${URL}"
+            version "${VERSION}"
+            sha256 "${SHA256}"
+            license "MIT"
+
+            depends_on :macos
+
+            def install
+              bin.install "fmctl"
+            end
+
+            test do
+              assert_match "fmctl", shell_output("#{bin}/fmctl --version")
+            end
+          end
+          EOF
+          cd tap-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/fmctl.rb
+          if ! git diff --cached --quiet; then
+            git commit -m "fmctl ${TAG}"
+            git push
+          fi
