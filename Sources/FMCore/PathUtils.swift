@@ -39,4 +39,25 @@ public enum PathUtils {
         }
         return result
     }
+
+    /// Resolve a path to a folder:
+    /// - If `path` is a directory, returns `path`.
+    /// - Otherwise (e.g. a file), returns its parent directory.
+    public static func resolveFolderPath(
+        _ path: String,
+        isDirectory: (String) -> Bool = defaultIsDirectory
+    ) -> String? {
+        guard let normalized = normalizePath(path) else { return nil }
+        if isDirectory(normalized) {
+            return normalized
+        }
+        let parent = (normalized as NSString).deletingLastPathComponent
+        return normalizePath(parent)
+    }
+
+    public static func defaultIsDirectory(_ path: String) -> Bool {
+        var isDir: ObjCBool = false
+        let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isDir)
+        return exists && isDir.boolValue
+    }
 }

@@ -243,4 +243,63 @@ final class FMCoreTests: XCTestCase {
         XCTAssertEqual(payload.items[1].name, "Documents")
         XCTAssertEqual(payload.items[1].path, "/Users/kcchung/Documents")
     }
+
+    func testQSpaceResolvesSelectedFolderOrFileParent() throws {
+        let dirSet: Set<String> = [
+            "/Users/kcchung/Project",
+            "/Users/kcchung/Project/09.",
+            "/Users/kcchung/Downloads",
+            "/Users/kcchung/Downloads/sub",
+        ]
+        let mockIsDir: @Sendable (String) -> Bool = { dirSet.contains($0) }
+
+        XCTAssertEqual(PathUtils.resolveFolderPath("/Users/kcchung/Project/09.", isDirectory: mockIsDir), "/Users/kcchung/Project/09.")
+        XCTAssertEqual(PathUtils.resolveFolderPath("/Users/kcchung/Downloads/sub/report.pdf", isDirectory: mockIsDir), "/Users/kcchung/Downloads/sub")
+        XCTAssertEqual(PathUtils.resolveFolderPath("/Users/kcchung/Downloads/video.mp4", isDirectory: mockIsDir), "/Users/kcchung/Downloads")
+
+        let runner = MockScriptRunner { source, _ in
+            if source.contains("set winItems to {}") {
+                return .list([
+                    // Selected folder -> should return selected folder
+                    .list([
+                        .string("W1"),
+                        .string("* - Project"),
+                        .string("file:///Users/kcchung/Project"),
+                        .string("file:///Users/kcchung/Project/09."),
+                    ]),
+                    // Selected file inside subfolder -> should return subfolder
+                    .list([
+                        .string("W2"),
+                        .string("Default - Downloads"),
+                        .string("file:///Users/kcchung/Downloads"),
+                        .string("file:///Users/kcchung/Downloads/sub/report.pdf"),
+                    ]),
+                    // No selection -> should return root item
+                    .list([
+                        .string("W3"),
+                        .string("Plain - Downloads"),
+                        .string("file:///Users/kcchung/Downloads"),
+                        .string(""),
+                    ]),
+                ])
+            }
+            // cwd query
+            return .list([
+                .string("window"),
+                .string("file:///Users/kcchung/Project"),
+                .string("file:///Users/kcchung/Project/09."),
+            ])
+        }
+
+        let adapter = QSpaceAdapter(kind: .qspacePro, runner: runner, isDirectory: mockIsDir)
+        let wins = try adapter.windowDetails(timeoutSeconds: 3.0)
+        XCTAssertEqual(wins.count, 3)
+        XCTAssertEqual(wins[0].path, "/Users/kcchung/Project/09.")
+        XCTAssertEqual(wins[1].path, "/Users/kcchung/Downloads/sub")
+        XCTAssertEqual(wins[2].path, "/Users/kcchung/Downloads")
+
+        let cwd = try adapter.cwd(timeoutSeconds: 3.0)
+        XCTAssertEqual(cwd?.path, "/Users/kcchung/Project/09.")
+        XCTAssertEqual(cwd?.source, .window)
+    }
 }
