@@ -184,12 +184,13 @@ public struct QSpaceAdapter: FileManagerAdapter {
             }
             let rootRaw = fields[2].stringValue ?? ""
             let selRaw = fields.count >= 4 ? (fields[3].stringValue ?? "") : ""
+            let rootPath = PathUtils.toPOSIXPath(rootRaw)
             guard let path = resolveWindowFolder(rootRaw: rootRaw, firstSelectionRaw: selRaw) else {
                 continue
             }
             let id = fields[0].stringValue ?? ""
             let rawName = fields[1].stringValue ?? ""
-            let name = rawName.isEmpty ? URL(fileURLWithPath: path).lastPathComponent : rawName
+            let name = resolveWindowName(rawName: rawName, rootPath: rootPath, resolvedPath: path)
             result.append(
                 WindowInfo(
                     app: kind.rawValue,
@@ -202,6 +203,21 @@ public struct QSpaceAdapter: FileManagerAdapter {
             )
         }
         return result
+    }
+
+    private func resolveWindowName(rawName: String, rootPath: String?, resolvedPath: String) -> String {
+        let folderName = resolvedPath == "/" ? "/" : URL(fileURLWithPath: resolvedPath).lastPathComponent
+        guard !rawName.isEmpty else {
+            return folderName
+        }
+        guard let rootPath, resolvedPath != rootPath else {
+            return rawName
+        }
+        if let separatorRange = rawName.range(of: " - ") {
+            let prefix = rawName[..<separatorRange.upperBound]
+            return "\(prefix)\(folderName)"
+        }
+        return folderName
     }
 
     private func resolveWindowFolder(rootRaw: String, firstSelectionRaw: String) -> String? {

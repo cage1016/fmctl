@@ -295,8 +295,11 @@ final class FMCoreTests: XCTestCase {
         let wins = try adapter.windowDetails(timeoutSeconds: 3.0)
         XCTAssertEqual(wins.count, 3)
         XCTAssertEqual(wins[0].path, "/Users/kcchung/Project/09.")
+        XCTAssertEqual(wins[0].name, "* - 09.")
         XCTAssertEqual(wins[1].path, "/Users/kcchung/Downloads/sub")
+        XCTAssertEqual(wins[1].name, "Default - sub")
         XCTAssertEqual(wins[2].path, "/Users/kcchung/Downloads")
+        XCTAssertEqual(wins[2].name, "Plain - Downloads")
 
         let cwd = try adapter.cwd(timeoutSeconds: 3.0)
         XCTAssertEqual(cwd?.path, "/Users/kcchung/Project/09.")
