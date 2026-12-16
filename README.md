@@ -143,9 +143,9 @@ Alfred's **Run Script** passes stdout as a single string (`{query}`), not a nati
        print(json.dumps({"items": [{"title": "No open file manager windows", "valid": False}]}))
        sys.exit(0)
    data = json.loads(p.stdout)
+   # Omit "uid" so Alfred preserves fmctl front-to-back window order instead of re-sorting by Knowledge.
    items = [
        {
-           "uid": f"{w[\"bundle_id\"]}:{w[\"id\"]}",
            "title": f"{w[\"app_name\"]} - {w[\"name\"]}",
            "subtitle": w["path"],
            "arg": w["path"],
